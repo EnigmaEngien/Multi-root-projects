@@ -49,6 +49,8 @@
 .mrp-shell {
   --mrp-muted: color-mix(in srgb, var(--color-text) 64%, var(--color-background));
   --mrp-subtle: color-mix(in srgb, var(--color-text) 6%, transparent);
+  --mrp-success: var(--color-success, #16a34a);
+  --mrp-warning: var(--color-warning-text, #d97706);
   box-sizing: border-box;
   container: mrp-shell / inline-size;
   max-width: 1040px;
@@ -268,14 +270,14 @@
   gap: 0.75rem;
   margin-top: 1rem;
   padding: 0.9rem 1rem;
-  border: 1px solid color-mix(in srgb, var(--color-warning) 45%, var(--color-border));
+  border: 1px solid color-mix(in srgb, var(--mrp-warning) 45%, var(--color-border));
   border-radius: 0.65rem;
-  background: color-mix(in srgb, var(--color-warning) 8%, transparent);
+  background: color-mix(in srgb, var(--mrp-warning) 8%, transparent);
 }
 
 .mrp-root-warning > x-icon {
   flex: 0 0 auto;
-  color: var(--color-warning);
+  color: var(--mrp-warning);
   font-size: 1.35rem;
 }
 
@@ -486,13 +488,15 @@
 }
 
 .mrp-state.is-clean {
-  background: color-mix(in srgb, var(--color-success) 10%, transparent);
-  color: var(--color-success);
+  border: 1px solid color-mix(in srgb, var(--mrp-success) 55%, transparent);
+  background: color-mix(in srgb, var(--mrp-success) 18%, transparent);
+  color: var(--mrp-success);
 }
 
 .mrp-state.is-dirty {
-  background: color-mix(in srgb, var(--color-warning) 12%, transparent);
-  color: var(--color-warning);
+  border: 1px solid color-mix(in srgb, var(--mrp-warning) 55%, transparent);
+  background: color-mix(in srgb, var(--mrp-warning) 18%, transparent);
+  color: var(--mrp-warning);
 }
 
 .mrp-repository-details {
@@ -630,7 +634,7 @@
 }
 
 .mrp-remove-button {
-  color: var(--color-warning);
+  color: var(--mrp-warning);
 }
 
 .mrp-loading,
