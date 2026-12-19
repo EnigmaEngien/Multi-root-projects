@@ -1,17 +1,26 @@
 .modal-inner.multi-root-modal {
+  display: flex;
+  flex-direction: column;
   max-width: 1080px;
+  height: min(88vh, 900px);
+  overflow: hidden;
 }
 
 .modal-inner.multi-root-modal .modal-scroll,
 .modal-inner.multi-root-modal .modal-bd.multi-root-modal-body,
 .modal-inner.multi-root-modal .modal-bd.multi-root-modal-body > x-component,
 .modal-inner.multi-root-modal .modal-bd.multi-root-modal-body > x-component > div[x-data],
-.multi-root-canvas-surface > x-component > div[x-data] > .mrp-shell {
+.multi-root-canvas-surface > x-component > div[x-data] > .mrp-shell,
+.modal-inner.multi-root-modal .mrp-shell {
   min-width: 0;
   min-height: 0;
 }
 
 .modal-inner.multi-root-modal .modal-scroll {
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  max-height: none;
   padding: 0;
   overflow: hidden;
 }
@@ -46,6 +55,26 @@
   margin: 0 auto;
   padding: 0 var(--spacing-lg) var(--spacing-lg);
   color: var(--color-text);
+  scrollbar-width: thin;
+  scrollbar-color: color-mix(in srgb, var(--color-text) 30%, transparent) transparent;
+}
+
+.mrp-shell::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.mrp-shell::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.mrp-shell::-webkit-scrollbar-thumb {
+  background-color: rgba(155, 155, 155, 0.5);
+  border-radius: 6px;
+}
+
+.mrp-shell::-webkit-scrollbar-thumb:hover {
+  background-color: rgba(155, 155, 155, 0.7);
 }
 
 .mrp-shell *,
