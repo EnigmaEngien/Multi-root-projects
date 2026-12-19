@@ -1,4 +1,8 @@
-# Multi-Root Projects
+<div align="center">
+  <img src="logo.png" width="128" alt="Multi-Root Projects icon">
+
+  <h1>Multi-Root Projects</h1>
+</div>
 
 Manage several independent Git repository roots inside one Agent Zero project. The A0 project remains the shared workspace for chats, instructions, knowledge, variables and secrets; every repository keeps its own `.git`, remote, branch, working tree and history.
 
