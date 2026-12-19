@@ -1,0 +1,11 @@
+<div
+  class="right-canvas-surface-panel multi-root-canvas-surface"
+  data-surface-id="multi-root-projects"
+  :class="{
+    'is-active': $store.rightCanvas?.isSurfaceVisible('multi-root-projects'),
+    'is-mounted': $store.rightCanvas?.isSurfaceRendered('multi-root-projects')
+  }"
+  :aria-hidden="(!$store.rightCanvas?.isSurfaceVisible('multi-root-projects')).toString()"
+>
+  <x-component path="/plugins/multi_root_projects/webui/multi-root-panel.html" mode="canvas"></x-component>
+</div>

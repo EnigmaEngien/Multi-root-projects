@@ -1,0 +1,293 @@
+<!doctype html>
+<html
+  lang="en"
+  class="multi-root-modal surface-modal modal-no-backdrop"
+  data-surface-id="multi-root-projects"
+  data-surface-modal-path="/plugins/multi_root_projects/webui/main.html"
+  data-surface-dock-title="Open Multi-Root Projects in canvas"
+  data-surface-dock-icon="dock_to_right"
+  data-canvas-surface="multi-root-projects"
+  data-canvas-modal-path="/plugins/multi_root_projects/webui/main.html"
+  data-canvas-dock-title="Open Multi-Root Projects in canvas"
+  data-canvas-dock-icon="dock_to_right"
+>
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Multi-Root Projects</title>
+  <link rel="stylesheet" href="/plugins/multi_root_projects/webui/multi-root.css">
+  <script type="module" src="/plugins/multi_root_projects/webui/multi-root-store.js"></script>
+</head>
+<body>
+  <div x-data>
+    <template x-if="$store.multiRootProjects">
+      <main class="mrp-shell"
+            x-init="$store.multiRootProjects.onOpen()"
+            x-destroy="$store.multiRootProjects.cleanup()"
+            aria-labelledby="mrp-title">
+        <header class="mrp-header">
+          <div class="mrp-heading">
+            <span class="mrp-heading-icon" aria-hidden="true"><x-icon name="account_tree"></x-icon></span>
+            <div>
+              <p class="mrp-eyebrow">Workspace repositories</p>
+              <h1 id="mrp-title">Multi-Root Projects</h1>
+            </div>
+          </div>
+          <p class="mrp-intro">Keep several independent Git repositories inside one Agent Zero project. Chats, knowledge, variables and secrets remain project-wide; each repository keeps its own branch, remote, working tree and history.</p>
+        </header>
+
+        <section class="mrp-project-bar" aria-label="Project selection">
+          <label class="mrp-project-label" for="mrp-project">Agent Zero project</label>
+          <div class="mrp-project-controls">
+            <select id="mrp-project"
+                    :value="$store.multiRootProjects.selectedProject"
+                    @change="$store.multiRootProjects.selectProject($event.target.value)"
+                    :disabled="$store.multiRootProjects.loadingProjects || !$store.multiRootProjects.projects.length || $store.multiRootProjects.anyBusy"
+                    aria-describedby="mrp-project-help">
+              <option value="" x-show="!$store.multiRootProjects.projects.length">No projects available</option>
+              <template x-for="project in $store.multiRootProjects.projects" :key="project.name">
+                <option :value="project.name" x-text="project.title || project.name"></option>
+              </template>
+            </select>
+            <button type="button" class="button mrp-refresh"
+                    @click="$store.multiRootProjects.loadStatus()"
+                    :disabled="!$store.multiRootProjects.selectedProject || $store.multiRootProjects.loadingStatus || $store.multiRootProjects.anyBusy"
+                    :aria-busy="$store.multiRootProjects.loadingStatus">
+              <x-icon name="refresh" :class="$store.multiRootProjects.loadingStatus && 'mrp-spin'"></x-icon>
+              <span x-text="$store.multiRootProjects.loadingStatus ? 'Refreshing…' : 'Refresh status'"></span>
+            </button>
+          </div>
+          <p id="mrp-project-help" class="mrp-help">Choose a project to load its managed repositories and discover direct-child Git roots.</p>
+        </section>
+
+        <div class="mrp-loading" role="status" x-show="$store.multiRootProjects.loadingProjects">
+          <x-icon name="progress_activity" class="mrp-spin"></x-icon>
+          <span>Loading Agent Zero projects…</span>
+        </div>
+
+        <section class="mrp-empty" x-show="!$store.multiRootProjects.loadingProjects && !$store.multiRootProjects.projects.length" aria-labelledby="mrp-no-project-title">
+          <x-icon name="folder_off"></x-icon>
+          <h2 id="mrp-no-project-title">No Agent Zero project available</h2>
+          <p>Create a project in Agent Zero first, then reopen this screen to organize its repositories.</p>
+        </section>
+
+        <template x-if="$store.multiRootProjects.selectedProject && !$store.multiRootProjects.loadingProjects">
+          <div class="mrp-workspace">
+            <p class="mrp-workspace-path" x-show="$store.multiRootProjects.status?.project_path">
+              <x-icon name="folder_open"></x-icon>
+              <span>Workspace: <code x-text="$store.multiRootProjects.status?.project_path"></code></span>
+            </p>
+
+            <section class="mrp-root-warning" role="alert" x-show="$store.multiRootProjects.rootGitRepo" aria-labelledby="mrp-root-warning-title">
+              <x-icon name="warning"></x-icon>
+              <div>
+                <h2 id="mrp-root-warning-title">This project root is already a Git repository</h2>
+                <p>Use Agent Zero's native single-repository integration for this workspace. Clone, register and pull are disabled here to avoid nested Git roots. Existing managed repositories and fetch remain visible; removal only unregisters entries and never deletes files.</p>
+              </div>
+            </section>
+
+            <section class="mrp-section" aria-labelledby="mrp-add-title">
+              <div class="mrp-section-heading">
+                <div>
+                  <h2 id="mrp-add-title">Clone a repository</h2>
+                  <p>Add an independent Git root as a direct child of the selected project.</p>
+                </div>
+              </div>
+              <form class="mrp-clone-form" @submit.prevent="$store.multiRootProjects.cloneRepository($event)">
+                <fieldset :disabled="$store.multiRootProjects.mutationLocked || $store.multiRootProjects.cloneBusy || $store.multiRootProjects.anyBusy">
+                  <div class="mrp-form-grid">
+                    <label class="mrp-field" for="mrp-clone-name">
+                      <span>Display name</span>
+                      <input id="mrp-clone-name" type="text" x-model="$store.multiRootProjects.cloneName" placeholder="frontend" autocomplete="off" required maxlength="120">
+                    </label>
+                    <label class="mrp-field mrp-url-field" for="mrp-clone-url">
+                      <span>Git URL</span>
+                      <input id="mrp-clone-url" type="text" x-model="$store.multiRootProjects.cloneUrl" placeholder="https://github.com/owner/repository.git" autocomplete="off" spellcheck="false" required>
+                    </label>
+                    <label class="mrp-field mrp-token-field" for="mrp-clone-token">
+                      <span>Access token <small>Optional, this clone only</small></span>
+                      <input id="mrp-clone-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="Not stored">
+                    </label>
+                    <button type="submit" class="button confirm mrp-clone-button"
+                            :disabled="$store.multiRootProjects.mutationLocked || $store.multiRootProjects.cloneBusy || $store.multiRootProjects.anyBusy || !$store.multiRootProjects.cloneName.trim() || !$store.multiRootProjects.cloneUrl.trim()"
+                            :aria-busy="$store.multiRootProjects.cloneBusy">
+                      <x-icon :name="$store.multiRootProjects.cloneBusy ? 'progress_activity' : 'download'" :class="$store.multiRootProjects.cloneBusy && 'mrp-spin'"></x-icon>
+                      <span x-text="$store.multiRootProjects.cloneBusy ? 'Cloning…' : 'Clone & register'"></span>
+                    </button>
+                  </div>
+                  <p class="mrp-help">The token is sent only with this clone request. It is not retained in this screen, rendered, or stored by the plugin. Later operations use the selected project's configured GitHub token when available.</p>
+                </fieldset>
+              </form>
+            </section>
+
+            <section class="mrp-section" x-show="$store.multiRootProjects.discovered.length" aria-labelledby="mrp-discovered-title">
+              <div class="mrp-section-heading">
+                <div>
+                  <h2 id="mrp-discovered-title">Discovered repositories</h2>
+                  <p>Existing direct-child Git repositories that are not yet managed by this plugin.</p>
+                </div>
+              </div>
+              <div class="mrp-discovered-list">
+                <template x-for="repository in $store.multiRootProjects.discovered" :key="repository.folder">
+                  <article class="mrp-discovered-card">
+                    <x-icon name="folder"></x-icon>
+                    <div class="mrp-discovered-copy">
+                      <strong x-text="repository.name || repository.folder"></strong>
+                      <code x-text="repository.folder"></code>
+                      <span x-text="repository.remote_url || 'No remote configured'"></span>
+                    </div>
+                    <button type="button" class="button"
+                            @click="$store.multiRootProjects.registerDiscovered(repository)"
+                            :disabled="$store.multiRootProjects.mutationLocked || $store.multiRootProjects.anyBusy || $store.multiRootProjects.isDiscoveredBusy(repository.folder)"
+                            :aria-busy="$store.multiRootProjects.isDiscoveredBusy(repository.folder)"
+                            :aria-label="`Register ${repository.name || repository.folder}`">
+                      <x-icon :name="$store.multiRootProjects.isDiscoveredBusy(repository.folder) ? 'progress_activity' : 'playlist_add'" :class="$store.multiRootProjects.isDiscoveredBusy(repository.folder) && 'mrp-spin'"></x-icon>
+                      <span x-text="$store.multiRootProjects.isDiscoveredBusy(repository.folder) ? 'Registering…' : 'Register'"></span>
+                    </button>
+                  </article>
+                </template>
+              </div>
+            </section>
+
+            <section class="mrp-section" aria-labelledby="mrp-repositories-title">
+              <div class="mrp-section-heading mrp-repository-heading">
+                <div>
+                  <h2 id="mrp-repositories-title">Managed repositories <span class="mrp-count" x-text="$store.multiRootProjects.repositories.length"></span></h2>
+                  <p>Fetch updates remote refs. Pull fast-forwards only and can fail safely on dirty trees or divergent history.</p>
+                </div>
+                <div class="mrp-bulk-actions" x-show="$store.multiRootProjects.repositories.length">
+                  <button type="button" class="button"
+                          @click="$store.multiRootProjects.runGitAction('fetch')"
+                          :disabled="$store.multiRootProjects.anyBusy || $store.multiRootProjects.loadingStatus"
+                          :aria-busy="$store.multiRootProjects.allBusy.fetch">
+                    <x-icon :name="$store.multiRootProjects.allBusy.fetch ? 'progress_activity' : 'cloud_download'" :class="$store.multiRootProjects.allBusy.fetch && 'mrp-spin'"></x-icon>
+                    <span x-text="$store.multiRootProjects.allBusy.fetch ? 'Fetching all…' : 'Fetch all'"></span>
+                  </button>
+                  <button type="button" class="button"
+                          @click="$store.multiRootProjects.runGitAction('pull')"
+                          :disabled="$store.multiRootProjects.mutationLocked || $store.multiRootProjects.anyBusy || $store.multiRootProjects.loadingStatus"
+                          :aria-busy="$store.multiRootProjects.allBusy.pull">
+                    <x-icon :name="$store.multiRootProjects.allBusy.pull ? 'progress_activity' : 'sync_alt'" :class="$store.multiRootProjects.allBusy.pull && 'mrp-spin'"></x-icon>
+                    <span x-text="$store.multiRootProjects.allBusy.pull ? 'Pulling all…' : 'Pull all (fast-forward)'"></span>
+                  </button>
+                </div>
+              </div>
+
+              <div class="mrp-loading" role="status" x-show="$store.multiRootProjects.loadingStatus && !$store.multiRootProjects.status">
+                <x-icon name="progress_activity" class="mrp-spin"></x-icon>
+                <span>Loading repository status…</span>
+              </div>
+
+              <div class="mrp-empty" x-show="$store.multiRootProjects.status && !$store.multiRootProjects.loadingStatus && !$store.multiRootProjects.repositories.length">
+                <x-icon name="account_tree"></x-icon>
+                <h3>No managed repositories yet</h3>
+                <p>Clone a repository above or register one of the discovered direct-child Git roots. Removing an entry later only stops managing it; it never deletes repository files.</p>
+              </div>
+
+              <div class="mrp-repository-list">
+                <template x-for="repository in $store.multiRootProjects.repositories" :key="repository.folder">
+                  <article class="mrp-repository-card" :class="$store.multiRootProjects.isRepoBusy(repository.folder) && 'is-busy'">
+                    <header class="mrp-repository-header">
+                      <span class="mrp-repository-icon" aria-hidden="true"><x-icon name="folder"></x-icon></span>
+                      <div class="mrp-repository-title">
+                        <h3 x-text="repository.name || repository.folder"></h3>
+                        <code x-text="repository.folder"></code>
+                      </div>
+                      <span class="mrp-state" :class="repository.is_dirty ? 'is-dirty' : 'is-clean'">
+                        <x-icon :name="repository.is_dirty ? 'edit_note' : 'check_circle'"></x-icon>
+                        <span x-text="repository.is_dirty ? 'Dirty' : 'Clean'"></span>
+                      </span>
+                    </header>
+
+                    <dl class="mrp-repository-details">
+                      <div>
+                        <dt><x-icon name="account_tree"></x-icon>Branch</dt>
+                        <dd x-text="repository.current_branch || 'Unavailable'"></dd>
+                      </div>
+                      <div>
+                        <dt><x-icon name="link"></x-icon>Remote</dt>
+                        <dd>
+                          <template x-if="$store.multiRootProjects.remoteHref(repository.remote_url)">
+                            <a :href="$store.multiRootProjects.remoteHref(repository.remote_url)" target="_blank" rel="noopener noreferrer" x-text="repository.remote_url"></a>
+                          </template>
+                          <span x-show="!$store.multiRootProjects.remoteHref(repository.remote_url)" x-text="repository.remote_url || 'No remote configured'"></span>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt><x-icon name="location_on"></x-icon>Local path</dt>
+                        <dd><code x-text="repository.path || 'Unavailable'"></code></dd>
+                      </div>
+                      <div>
+                        <dt><x-icon name="sync"></x-icon>Upstream</dt>
+                        <dd>
+                          <span x-text="repository.tracking_branch || 'No tracking branch'"></span>
+                          <small x-show="$store.multiRootProjects.trackingLabel(repository)" x-text="$store.multiRootProjects.trackingLabel(repository)"></small>
+                        </dd>
+                      </div>
+                      <div>
+                        <dt><x-icon name="draft"></x-icon>Working tree</dt>
+                        <dd x-text="`${Number(repository.untracked_count) || 0} untracked file(s)`"></dd>
+                      </div>
+                      <div>
+                        <dt><x-icon name="folder"></x-icon>Repository</dt>
+                        <dd x-text="!repository.exists ? 'Folder missing' : (repository.is_git_repo ? 'Git repository present' : 'Not a Git repository')"></dd>
+                      </div>
+                      <div x-show="repository.error">
+                        <dt><x-icon name="info"></x-icon>Status detail</dt>
+                        <dd x-text="repository.error"></dd>
+                      </div>
+                    </dl>
+
+                    <div class="mrp-commit">
+                      <div class="mrp-commit-heading">
+                        <x-icon name="commit"></x-icon>
+                        <strong>Last commit</strong>
+                        <code x-show="repository.last_commit?.hash" x-text="$store.multiRootProjects.shortHash(repository.last_commit?.hash)"></code>
+                      </div>
+                      <template x-if="repository.last_commit">
+                        <div class="mrp-commit-body">
+                          <p x-text="repository.last_commit.message || 'No commit message'"></p>
+                          <span x-text="[repository.last_commit.author, $store.multiRootProjects.formatDate(repository.last_commit.date)].filter(Boolean).join(' · ')"></span>
+                        </div>
+                      </template>
+                      <p class="mrp-no-commit" x-show="!repository.last_commit">No commit information available.</p>
+                    </div>
+
+                    <footer class="mrp-repository-actions">
+                      <p><x-icon name="info"></x-icon>Remove only stops management. Files and Git history stay on disk.</p>
+                      <div>
+                        <button type="button" class="button mrp-small-button"
+                                @click="$store.multiRootProjects.runGitAction('fetch', repository.folder)"
+                                :disabled="$store.multiRootProjects.anyBusy || $store.multiRootProjects.isRepoBusy(repository.folder)"
+                                :aria-busy="$store.multiRootProjects.isRepoBusy(repository.folder, 'fetch')">
+                          <x-icon :name="$store.multiRootProjects.isRepoBusy(repository.folder, 'fetch') ? 'progress_activity' : 'cloud_download'" :class="$store.multiRootProjects.isRepoBusy(repository.folder, 'fetch') && 'mrp-spin'"></x-icon>
+                          <span x-text="$store.multiRootProjects.isRepoBusy(repository.folder, 'fetch') ? 'Fetching…' : 'Fetch'"></span>
+                        </button>
+                        <button type="button" class="button mrp-small-button"
+                                @click="$store.multiRootProjects.runGitAction('pull', repository.folder)"
+                                :disabled="$store.multiRootProjects.mutationLocked || $store.multiRootProjects.anyBusy || $store.multiRootProjects.isRepoBusy(repository.folder)"
+                                :aria-busy="$store.multiRootProjects.isRepoBusy(repository.folder, 'pull')">
+                          <x-icon :name="$store.multiRootProjects.isRepoBusy(repository.folder, 'pull') ? 'progress_activity' : 'sync_alt'" :class="$store.multiRootProjects.isRepoBusy(repository.folder, 'pull') && 'mrp-spin'"></x-icon>
+                          <span x-text="$store.multiRootProjects.isRepoBusy(repository.folder, 'pull') ? 'Pulling…' : 'Pull (fast-forward)'"></span>
+                        </button>
+                        <button type="button" class="button mrp-small-button mrp-remove-button"
+                                @click="$store.multiRootProjects.removeRepository(repository)"
+                                :disabled="$store.multiRootProjects.anyBusy || $store.multiRootProjects.isRepoBusy(repository.folder)"
+                                :aria-label="`Remove ${repository.name || repository.folder} from management without deleting files`"
+                                :aria-busy="$store.multiRootProjects.isRepoBusy(repository.folder, 'remove')">
+                          <x-icon :name="$store.multiRootProjects.isRepoBusy(repository.folder, 'remove') ? 'progress_activity' : 'playlist_remove'" :class="$store.multiRootProjects.isRepoBusy(repository.folder, 'remove') && 'mrp-spin'"></x-icon>
+                          <span x-text="$store.multiRootProjects.isRepoBusy(repository.folder, 'remove') ? 'Removing…' : 'Remove from management'"></span>
+                        </button>
+                      </div>
+                    </footer>
+                  </article>
+                </template>
+              </div>
+            </section>
+          </div>
+        </template>
+      </main>
+    </template>
+  </div>
+</body>
+</html>
