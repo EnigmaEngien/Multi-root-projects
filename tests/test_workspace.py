@@ -224,6 +224,46 @@ class WorkspaceTestCase(WorkspaceFixtureMixin, unittest.TestCase):
         self.assertNotIn("abcdef", error)
         self.assertIn("[redacted]", error)
 
+    def test_commit_push_and_native_repo_status(self) -> None:
+        remote = self.make_remote("frontend")
+        workspace.clone_repository(PROJECT, "frontend", str(remote))
+        workspace.remove_repository(PROJECT, "frontend")
+        discovered = {item["folder"]: item for item in workspace.status(PROJECT)["discovered"]}
+        self.assertIn("frontend", discovered)
+        native = discovered["frontend"]
+        self.assertFalse(native["managed"])
+        self.assertTrue(native["is_git_repo"])
+        self.assertEqual(native["current_branch"], "main")
+        self.assertFalse(native["is_dirty"])
+        self.assertIsNotNone(native["last_commit"])
+        # Cloning into the existing native folder is blocked.
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.clone_repository(PROJECT, "frontend", str(remote))
+        workspace.register_repository(PROJECT, "frontend")
+        root = workspace.repository_path(PROJECT, "frontend")
+        # GitPython commits need an identity; the fixture sets it repo-locally.
+        with Repo(root).config_writer() as config:
+            config.set_value("user", "name", "A0 Test")
+            config.set_value("user", "email", "a0@example.invalid")
+        (root / "notes.txt").write_text("changed", encoding="utf-8")
+        with self.assertRaises(workspace.WorkspaceError):
+            workspace.git_action(PROJECT, "commit", "frontend")
+        result = workspace.git_action(PROJECT, "commit", "frontend", commit_message="Update notes")
+        self.assertTrue(result["results"][0]["ok"])
+        managed = workspace.status(PROJECT)["repositories"][0]
+        self.assertFalse(managed["is_dirty"])
+        self.assertEqual(managed["ahead"], 1)
+        pushed = workspace.git_action(PROJECT, "push", "frontend")
+        self.assertTrue(pushed["results"][0]["ok"])
+        self.assertEqual(workspace.status(PROJECT)["repositories"][0]["ahead"], 0)
+
+    def test_github_plugin_credential_fallback(self) -> None:
+        with patch.dict(os.environ, {"GITHUB_PROJECTS_TOKEN": "plugin-token-123"}):
+            self.assertEqual(workspace._github_plugin_token(), "plugin-token-123")
+            command = workspace._git_auth_command("https://github.com/owner/repo.git", "plugin-token-123")
+            self.assertTrue(any("Authorization: Basic" in part for part in command))
+            self.assertNotIn("plugin-token-123", " ".join(command))
+
     def test_async_lock_and_api_handler(self) -> None:
         from usr.plugins.multi_root_projects.api.repositories import Repositories
 

@@ -23,14 +23,15 @@ These are **not submodules**. The project root should not itself be a Git workin
 1. Enable **Multi-Root Projects** in the Plugins UI.
 2. Open **Multi-Root** in the right application canvas, next to Files, Browser, Desktop and Editor. The canvas can also be undocked into a modal.
 3. Select an A0 project.
-4. Clone a repository or register an existing direct-child Git root.
-5. Use **Fetch** to update remote refs or **Pull (fast-forward)** to advance a clean branch.
+4. Clone a repository or register an existing direct-child Git root. Cloning into an existing folder is blocked and warned about.
+5. Use **Fetch**, **Pull (fast-forward)**, **Commit** and **Push** per repository or for all managed repositories. Cards can be collapsed individually or all at once.
 
 **Remove from management** only removes the repository from the plugin's list. It never deletes repository files or Git history. An unregistered repository appears under discovered repositories and can be registered again.
 
 ## Safe Git behavior
 
 - Clone/register only direct child folders; paths and symbolic links are validated.
+- Commit stages all local changes and requires an explicit message; push uses the same credential chain as fetch/pull.
 - No overwrite of existing nonempty destinations.
 - Fetch/pull works per repository or for all managed repositories.
 - Pull uses fast-forward only. Dirty trees, detached HEADs, missing upstreams and divergent history are rejected without resetting, stashing or rewriting local work.
@@ -39,7 +40,12 @@ These are **not submodules**. The project root should not itself be a Git workin
 
 ## Private GitHub repositories
 
-A token entered in the clone form is used only for that request and is not persisted by the plugin. For later clone/fetch/pull operations, set `GITHUB_TOKEN` or `GH_TOKEN` in the selected project's encrypted A0 secrets.
+A token entered in the clone form is used only for that request and is not persisted by the plugin. For later clone/fetch/pull/commit/push operations, the plugin resolves credentials in this order:
+
+1. `GITHUB_TOKEN` or `GH_TOKEN` from the selected project's encrypted A0 secrets (project values win over global values).
+2. The `GITHUB_PROJECTS_TOKEN` configured for the **GitHub Projects** plugin (environment or A0 secrets), using the same lookup that plugin performs.
+
+Tokens are only ever sent to `github.com` over HTTPS. They are not written into remote URLs, Git configuration, API responses or the agent prompt. Other HTTPS Git hosts use the configured normal Git credential helpers; the plugin does not inject a GitHub token there.
 
 Tokens are sent only as GitHub HTTPS Basic Auth headers. They are not written into remote URLs, Git configuration, API responses or the agent prompt. Other HTTPS Git hosts use the configured normal Git credential helpers; the plugin does not inject a GitHub token there.
 

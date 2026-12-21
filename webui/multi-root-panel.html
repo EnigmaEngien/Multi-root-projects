@@ -33,7 +33,7 @@
               <h1 id="mrp-title">Multi-Root Projects</h1>
             </div>
           </div>
-          <p class="mrp-intro">Keep several independent Git repositories inside one Agent Zero project. Chats, knowledge, variables and secrets remain project-wide; each repository keeps its own branch, remote, working tree and history.</p>
+          <p class="mrp-intro">Keep several independent Git repositories inside one Agent Zero project.</p>
         </header>
 
         <section class="mrp-project-bar" aria-label="Project selection">
@@ -57,7 +57,7 @@
               <span x-text="$store.multiRootProjects.loadingStatus ? 'Refreshing…' : 'Refresh status'"></span>
             </button>
           </div>
-          <p id="mrp-project-help" class="mrp-help">Choose a project to load its managed repositories and discover direct-child Git roots.</p>
+          <p id="mrp-project-help" class="mrp-help">Follows the active project automatically; switch manually any time.</p>
         </section>
 
         <div class="mrp-loading" role="status" x-show="$store.multiRootProjects.loadingProjects">
@@ -82,7 +82,7 @@
               <x-icon name="warning"></x-icon>
               <div>
                 <h2 id="mrp-root-warning-title">This project root is already a Git repository</h2>
-                <p>Use Agent Zero's native single-repository integration for this workspace. Clone, register and pull are disabled here to avoid nested Git roots. Existing managed repositories and fetch remain visible; removal only unregisters entries and never deletes files.</p>
+                <p>Clone, register, pull, commit and push are disabled to avoid nested roots. Fetch stays available.</p>
               </div>
             </section>
 
@@ -115,7 +115,11 @@
                       <span x-text="$store.multiRootProjects.cloneBusy ? 'Cloning…' : 'Clone & register'"></span>
                     </button>
                   </div>
-                  <p class="mrp-help">The token is sent only with this clone request. It is not retained in this screen, rendered, or stored by the plugin. Later operations use the selected project's configured GitHub token when available.</p>
+                  <p class="mrp-field-warning" x-show="$store.multiRootProjects.cloneNameConflict">
+                    <x-icon name="warning"></x-icon>
+                    <span x-text="`"${$store.multiRootProjects.cloneNameConflict}" already exists in this project. Cloning into an existing folder is blocked — register or remove it first.`"></span>
+                  </p>
+                  <p class="mrp-help">One-time use, never stored. Later GitHub operations use the project's token or the GitHub Projects credential.</p>
                 </fieldset>
               </form>
             </section>
@@ -124,7 +128,7 @@
               <div class="mrp-section-heading">
                 <div>
                   <h2 id="mrp-discovered-title">Discovered repositories</h2>
-                  <p>Existing direct-child Git repositories that are not yet managed by this plugin.</p>
+                  <p>Native Git roots in this project, not managed here.</p>
                 </div>
               </div>
               <div class="mrp-discovered-list">
@@ -134,7 +138,13 @@
                     <div class="mrp-discovered-copy">
                       <strong x-text="repository.name || repository.folder"></strong>
                       <code x-text="repository.folder"></code>
-                      <span x-text="repository.remote_url || 'No remote configured'"></span>
+                      <span class="mrp-native-status">
+                        <span class="mrp-chip" x-text="repository.current_branch || 'No branch'"></span>
+                        <span class="mrp-chip" :class="repository.is_dirty ? 'is-dirty' : 'is-clean'" x-text="repository.is_dirty ? 'Dirty' : 'Clean'"></span>
+                        <span class="mrp-chip" x-show="$store.multiRootProjects.trackingLabel(repository)" x-text="$store.multiRootProjects.trackingLabel(repository)"></span>
+                        <span class="mrp-chip" x-show="repository.last_commit" x-text="repository.last_commit ? `${$store.multiRootProjects.shortHash(repository.last_commit.hash)} · ${repository.last_commit.message}` : ''"></span>
+                      </span>
+                      <span class="mrp-warning-note"><x-icon name="info"></x-icon>Native root, not managed here — cloning into this folder is blocked.</span>
                     </div>
                     <button type="button" class="button"
                             @click="$store.multiRootProjects.registerDiscovered(repository)"
@@ -153,9 +163,10 @@
               <div class="mrp-section-heading mrp-repository-heading">
                 <div>
                   <h2 id="mrp-repositories-title">Managed repositories <span class="mrp-count" x-text="$store.multiRootProjects.repositories.length"></span></h2>
-                  <p>Fetch updates remote refs. Pull fast-forwards only and can fail safely on dirty trees or divergent history.</p>
+                  <p>Fetch or pull per repository or all at once. Pull is fast-forward only; GitHub auth uses the project's token or the GitHub Projects credential.</p>
                 </div>
-                <div class="mrp-bulk-actions" x-show="$store.multiRootProjects.repositories.length">
+              </div>
+              <div class="mrp-bulk-actions" x-show="$store.multiRootProjects.repositories.length">
                   <button type="button" class="button"
                           @click="$store.multiRootProjects.setAllCollapsed(!$store.multiRootProjects.allCollapsed)">
                     <x-icon :name="$store.multiRootProjects.allCollapsed ? 'unfold_more' : 'unfold_less'"></x-icon>
@@ -175,7 +186,6 @@
                     <x-icon :name="$store.multiRootProjects.allBusy.pull ? 'progress_activity' : 'sync_alt'" :class="$store.multiRootProjects.allBusy.pull && 'mrp-spin'"></x-icon>
                     <span x-text="$store.multiRootProjects.allBusy.pull ? 'Pulling all…' : 'Pull all (fast-forward)'"></span>
                   </button>
-                </div>
               </div>
 
               <div class="mrp-loading" role="status" x-show="$store.multiRootProjects.loadingStatus && !$store.multiRootProjects.status">
@@ -266,8 +276,31 @@
                       <p class="mrp-no-commit" x-show="!repository.last_commit">No commit information available.</p>
                     </div>
 
+                    <div class="mrp-commit-bar">
+                      <input type="text" class="mrp-commit-input"
+                             placeholder="Commit message"
+                             x-model="$store.multiRootProjects.commitDrafts[repository.folder]"
+                             maxlength="2000"
+                             :disabled="$store.multiRootProjects.anyBusy || $store.multiRootProjects.isRepoBusy(repository.folder)"
+                             @keydown.enter.prevent="$store.multiRootProjects.runGitAction('commit', repository.folder)">
+                      <button type="button" class="button mrp-small-button"
+                              @click="$store.multiRootProjects.runGitAction('commit', repository.folder)"
+                              :disabled="$store.multiRootProjects.mutationLocked || $store.multiRootProjects.anyBusy || $store.multiRootProjects.isRepoBusy(repository.folder) || !($store.multiRootProjects.commitDrafts[repository.folder] || '').trim()"
+                              :aria-busy="$store.multiRootProjects.isRepoBusy(repository.folder, 'commit')">
+                        <x-icon :name="$store.multiRootProjects.isRepoBusy(repository.folder, 'commit') ? 'progress_activity' : 'check'" :class="$store.multiRootProjects.isRepoBusy(repository.folder, 'commit') && 'mrp-spin'"></x-icon>
+                        <span x-text="$store.multiRootProjects.isRepoBusy(repository.folder, 'commit') ? 'Committing…' : 'Commit'"></span>
+                      </button>
+                      <button type="button" class="button mrp-small-button"
+                              @click="$store.multiRootProjects.runGitAction('push', repository.folder)"
+                              :disabled="$store.multiRootProjects.mutationLocked || $store.multiRootProjects.anyBusy || $store.multiRootProjects.isRepoBusy(repository.folder)"
+                              :aria-busy="$store.multiRootProjects.isRepoBusy(repository.folder, 'push')">
+                        <x-icon :name="$store.multiRootProjects.isRepoBusy(repository.folder, 'push') ? 'progress_activity' : 'upload'" :class="$store.multiRootProjects.isRepoBusy(repository.folder, 'push') && 'mrp-spin'"></x-icon>
+                        <span x-text="$store.multiRootProjects.isRepoBusy(repository.folder, 'push') ? 'Pushing…' : 'Push'"></span>
+                      </button>
+                    </div>
+
                     <footer class="mrp-repository-actions">
-                      <p><x-icon name="info"></x-icon>Remove only stops management. Files and Git history stay on disk.</p>
+                      <p><x-icon name="info"></x-icon>Remove only unregisters; files stay on disk.</p>
                       <div>
                         <button type="button" class="button mrp-small-button"
                                 @click="$store.multiRootProjects.runGitAction('fetch', repository.folder)"

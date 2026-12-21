@@ -258,6 +258,54 @@ def _last_commit(repo: Repo) -> dict[str, str] | None:
         return None
 
 
+def _status_fields(repo: Repo) -> dict[str, Any]:
+    """Read-only Git status fields shared by managed and discovered entries."""
+    fields: dict[str, Any] = {
+        "is_git_repo": True,
+        "current_branch": "",
+        "is_dirty": False,
+        "untracked_count": 0,
+        "last_commit": None,
+        "ahead": 0,
+        "behind": 0,
+        "tracking_branch": "",
+        "upstream_error": False,
+        "error": "",
+    }
+    origin = _origin_url(repo)
+    if origin:
+        fields["remote_url"] = origin
+    fields["is_dirty"] = repo.is_dirty(
+        index=True, working_tree=True, untracked_files=True
+    )
+    fields["untracked_count"] = len(repo.untracked_files)
+    fields["last_commit"] = _last_commit(repo)
+    try:
+        fields["current_branch"] = (
+            repo.active_branch.name
+            if not repo.head.is_detached
+            else f"detached@{repo.head.commit.hexsha[:7]}"
+        )
+    except Exception:
+        fields["current_branch"] = "unborn"
+    try:
+        tracking = repo.active_branch.tracking_branch()
+    except Exception:
+        tracking = None
+    if tracking:
+        fields["tracking_branch"] = tracking.path
+        try:
+            counts = repo.git.rev_list(
+                "--left-right", "--count", f"{tracking.path}...HEAD"
+            ).split()
+            if len(counts) != 2:
+                raise WorkspaceError("Upstream comparison unavailable.")
+            fields["behind"], fields["ahead"] = int(counts[0]), int(counts[1])
+        except Exception:
+            fields["upstream_error"] = True
+    return fields
+
+
 def repository_status(project_name: str, entry: dict[str, str]) -> dict[str, Any]:
     folder = validate_folder(entry["folder"])
     result: dict[str, Any] = {
@@ -276,6 +324,7 @@ def repository_status(project_name: str, entry: dict[str, str]) -> dict[str, Any
         "tracking_branch": "",
         "upstream_error": False,
         "error": "",
+        "managed": True,
     }
     try:
         path = repository_path(project_name, folder)
@@ -290,38 +339,7 @@ def repository_status(project_name: str, entry: dict[str, str]) -> dict[str, Any
         return result
     try:
         repo = _open_repository(project_name, folder)
-        result["is_git_repo"] = True
-        origin = _origin_url(repo)
-        if origin:
-            result["remote_url"] = origin
-        result["is_dirty"] = repo.is_dirty(
-            index=True, working_tree=True, untracked_files=True
-        )
-        result["untracked_count"] = len(repo.untracked_files)
-        result["last_commit"] = _last_commit(repo)
-        try:
-            result["current_branch"] = (
-                repo.active_branch.name
-                if not repo.head.is_detached
-                else f"detached@{repo.head.commit.hexsha[:7]}"
-            )
-        except Exception:
-            result["current_branch"] = "unborn"
-        try:
-            tracking = repo.active_branch.tracking_branch()
-        except Exception:
-            tracking = None
-        if tracking:
-            result["tracking_branch"] = tracking.path
-            try:
-                counts = repo.git.rev_list(
-                    "--left-right", "--count", f"{tracking.path}...HEAD"
-                ).split()
-                if len(counts) != 2:
-                    raise WorkspaceError("Upstream comparison unavailable.")
-                result["behind"], result["ahead"] = int(counts[0]), int(counts[1])
-            except Exception:
-                result["upstream_error"] = True
+        result.update(_status_fields(repo))
     except WorkspaceError as exc:
         result["error"] = str(exc)
     except Exception:
@@ -353,6 +371,8 @@ def status(project_name: str) -> dict[str, Any]:
                 "folder": child.name,
                 "remote_url": _origin_url(repo),
                 "path": str(child.resolve()),
+                "managed": False,
+                **_status_fields(repo),
             }
         )
     return {
@@ -425,11 +445,27 @@ def remove_repository(project_name: str, folder: Any) -> dict[str, Any]:
 
 
 def _project_token(project_name: str) -> str:
+    """GitHub credential chain: project/global secrets, then the GitHub Projects plugin token."""
     try:
         values = secrets.get_project_secrets_manager(
-            project_name, merge_with_global=False
+            project_name, merge_with_global=True
         ).load_secrets()
-        return str(values.get("GITHUB_TOKEN") or values.get("GH_TOKEN") or "")
+        token = str(values.get("GITHUB_TOKEN") or values.get("GH_TOKEN") or "")
+    except Exception:
+        token = ""
+    if token:
+        return token
+    return _github_plugin_token()
+
+
+def _github_plugin_token() -> str:
+    """Read the token configured for the GitHub Projects plugin, mirroring its own lookup."""
+    name = "GITHUB_PROJECTS_TOKEN"
+    value = os.getenv(name, "")
+    if value:
+        return str(value)
+    try:
+        return str(secrets.SecretsManager.get_instance().load_secrets().get(name, "") or "")
     except Exception:
         return ""
 
@@ -617,12 +653,21 @@ def _assert_no_ignored_collisions(repo: Repo) -> None:
         )
 
 
-def git_action(project_name: str, action: str, folder: Any = None) -> dict[str, Any]:
+def git_action(
+    project_name: str, action: str, folder: Any = None, commit_message: str = ""
+) -> dict[str, Any]:
     project_name = validate_project_name(project_name)
-    if action not in {"fetch", "pull"}:
+    if action not in {"fetch", "pull", "commit", "push"}:
         raise WorkspaceError("Unsupported Git operation.")
-    if action == "pull":
+    if action in {"pull", "commit", "push"}:
         ensure_multi_root_allowed(project_name)
+    commit_text = ""
+    if action == "commit":
+        commit_text = str(commit_message or "").strip()
+        if not commit_text:
+            raise WorkspaceError("Enter a commit message before committing.")
+        if len(commit_text) > 2000:
+            raise WorkspaceError("The commit message is too long (2000 characters max).")
     entries = (
         _configured_repositories(project_name)
         if folder is None or str(folder).strip() == ""
@@ -637,6 +682,25 @@ def git_action(project_name: str, action: str, folder: Any = None) -> dict[str, 
         try:
             repo = _open_repository(project_name, target)
             tracking = None
+            branch = ""
+            if action == "commit":
+                if repo.head.is_detached:
+                    raise WorkspaceError("The repository HEAD is detached. Commit on a branch first.")
+                if not repo.is_dirty(index=True, working_tree=True, untracked_files=True):
+                    results.append(
+                        {
+                            "folder": target,
+                            "ok": True,
+                            "message": "Nothing to commit — the working tree is clean.",
+                        }
+                    )
+                    continue
+                repo.git.add("-A")
+                repo.git.commit("-m", commit_text)
+                results.append(
+                    {"folder": target, "ok": True, "message": "Committed all local changes."}
+                )
+                continue
             if action == "pull":
                 ensure_multi_root_allowed(project_name)
                 if repo.head.is_detached:
@@ -653,6 +717,11 @@ def git_action(project_name: str, action: str, folder: Any = None) -> dict[str, 
                 )
                 if any((Path(repo.git_dir) / marker).exists() for marker in markers):
                     raise WorkspaceError("Finish or abort the current Git operation before pulling.")
+            elif action == "push":
+                if repo.head.is_detached:
+                    raise WorkspaceError("The repository HEAD is detached. Push a branch instead.")
+                branch = repo.active_branch.name
+                tracking = repo.active_branch.tracking_branch()
             remote_name, raw_remote = _remote_details(
                 repo, tracking.remote_name if tracking else None
             )
@@ -662,9 +731,18 @@ def git_action(project_name: str, action: str, folder: Any = None) -> dict[str, 
             remote = validate_remote_url(raw_remote)
             path = repository_path(project_name, target)
             command = _git_auth_command(remote, credential)
-            command.extend(["-C", str(path), "fetch", "--prune", "--", remote_name])
-            output = _run_git(command, credential, cwd=path)
-            message = output or "Fetched remote refs."
+            if action == "push":
+                command.extend(
+                    ["-C", str(path), "push"]
+                    + (["-u"] if not tracking else [])
+                    + ["--", remote_name, f"refs/heads/{branch}:refs/heads/{branch}"]
+                )
+                output = _run_git(command, credential, cwd=path, timeout=300)
+                message = output or "Pushed to the remote repository."
+            else:
+                command.extend(["-C", str(path), "fetch", "--prune", "--", remote_name])
+                output = _run_git(command, credential, cwd=path)
+                message = output or "Fetched remote refs."
             if action == "pull":
                 counts = repo.git.rev_list(
                     "--left-right", "--count", "HEAD...@{upstream}"

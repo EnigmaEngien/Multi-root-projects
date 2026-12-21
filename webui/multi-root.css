@@ -423,7 +423,9 @@
 .mrp-bulk-actions {
   display: flex;
   flex: 0 0 auto;
+  flex-wrap: wrap;
   gap: 0.45rem;
+  margin: 0.85rem 0 1rem;
 }
 
 .mrp-repository-card {
@@ -473,6 +475,69 @@
 
 .mrp-repository-card.is-collapsed .mrp-repository-header {
   border-bottom-color: transparent;
+}
+
+.mrp-commit-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  margin: 0 1rem 1rem;
+}
+
+.mrp-commit-bar .mrp-commit-input {
+  flex: 1;
+  min-width: 0;
+  min-height: 2.1rem;
+  padding: 0.4rem 0.6rem;
+  font-size: 0.75rem;
+  width: auto;
+}
+
+.mrp-discovered-copy .mrp-chip {
+  display: inline-flex;
+  align-items: center;
+  max-width: 100%;
+  padding: 0.15rem 0.5rem;
+  border-radius: 1rem;
+  background: var(--mrp-subtle);
+  color: var(--mrp-muted);
+  font-size: 0.66rem;
+  overflow-wrap: anywhere;
+}
+
+.mrp-discovered-copy .mrp-chip.is-clean {
+  background: color-mix(in srgb, var(--mrp-success) 14%, transparent);
+  color: var(--mrp-success);
+}
+
+.mrp-discovered-copy .mrp-chip.is-dirty {
+  background: color-mix(in srgb, var(--mrp-warning) 14%, transparent);
+  color: var(--mrp-warning);
+}
+
+.mrp-native-status {
+  display: flex;
+  flex: 1 1 100%;
+  flex-wrap: wrap;
+  gap: 0.35rem;
+}
+
+.mrp-discovered-copy .mrp-warning-note {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  color: var(--mrp-warning);
+  font-size: 0.68rem;
+}
+
+.mrp-field-warning {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  color: var(--mrp-warning);
+  font-size: 0.72rem;
+  line-height: 1.45;
 }
 
 .mrp-repository-icon {

@@ -26,6 +26,14 @@ function folderOf(repository) {
   return String(repository?.folder || "");
 }
 
+function activeProjectName() {
+  try {
+    return String(globalThis.Alpine?.store("chats")?.selectedContext?.project?.name || "");
+  } catch {
+    return "";
+  }
+}
+
 function escapeHtml(value) {
   return String(value).replace(/[&<>"']/g, (character) => ({
     "&": "&amp;",
@@ -49,6 +57,7 @@ export const store = createStore("multiRootProjects", {
   repoBusy: {},
   discoveredBusy: {},
   collapsedRepos: {},
+  commitDrafts: {},
   _lifecycle: 0,
   _statusRequest: 0,
 
@@ -84,6 +93,14 @@ export const store = createStore("multiRootProjects", {
   get allCollapsed() {
     const repositories = this.repositories;
     return repositories.length > 0 && repositories.every((repository) => Boolean(this.collapsedRepos[folderOf(repository)]));
+  },
+
+  get cloneNameConflict() {
+    const name = this.cloneName.trim().toLowerCase();
+    if (!name) return "";
+    const existing = [...this.repositories, ...this.discovered];
+    const hit = existing.find((repository) => String(repository.folder || "").toLowerCase() === name);
+    return hit ? String(hit.name || hit.folder) : "";
   },
 
   loadCollapsedState() {
@@ -124,6 +141,28 @@ export const store = createStore("multiRootProjects", {
     this.saveCollapsedState();
   },
 
+  startProjectWatcher() {
+    if (this._projectWatcher) return;
+    const alpine = globalThis.Alpine;
+    if (!alpine?.effect) return;
+    this._projectWatcher = alpine.effect(() => {
+      const name = activeProjectName();
+      if (!name || name === this.selectedProject) return;
+      if (this.anyBusy || this.loadingStatus || this.loadingProjects) return;
+      if (!this.projects.some((project) => project.name === name)) return;
+      this.selectProject(name);
+    });
+  },
+
+  stopProjectWatcher() {
+    try {
+      this._projectWatcher?.stop?.();
+    } catch {
+      /* The watcher is best effort. */
+    }
+    this._projectWatcher = null;
+  },
+
   async onOpen() {
     const lifecycle = ++this._lifecycle;
     ++this._statusRequest;
@@ -139,6 +178,7 @@ export const store = createStore("multiRootProjects", {
     this.repoBusy = {};
     this.discoveredBusy = {};
     this.loadCollapsedState();
+    this.startProjectWatcher();
     await this.loadProjects(lifecycle);
   },
 
@@ -150,6 +190,8 @@ export const store = createStore("multiRootProjects", {
     this.repoBusy = {};
     this.discoveredBusy = {};
     this.collapsedRepos = {};
+    this.commitDrafts = {};
+    this.stopProjectWatcher();
     const token = document.getElementById("mrp-clone-token");
     if (token) token.value = "";
   },
@@ -169,7 +211,11 @@ export const store = createStore("multiRootProjects", {
       if (lifecycle !== this._lifecycle) return;
       this.projects = Array.isArray(data.projects) ? data.projects : [];
       if (this.projects.length) {
-        await this.selectProject(this.projects[0].name, lifecycle);
+        const active = activeProjectName();
+        const preferred = active && this.projects.some((project) => project.name === active)
+          ? active
+          : this.projects[0].name;
+        await this.selectProject(preferred, lifecycle);
       }
     } catch (error) {
       if (lifecycle !== this._lifecycle) return;
@@ -358,7 +404,7 @@ export const store = createStore("multiRootProjects", {
   },
 
   operationMessage(action, folder, results) {
-    const verb = action === "fetch" ? "Fetch" : "Pull";
+    const verb = { fetch: "Fetch", pull: "Pull", commit: "Commit", push: "Push" }[action] || action;
     const target = folder || "all repositories";
     if (!Array.isArray(results) || !results.length) return `${verb} completed for ${target}.`;
     const failures = results.filter((result) => !result?.ok);
@@ -369,8 +415,17 @@ export const store = createStore("multiRootProjects", {
   },
 
   async runGitAction(action, folder = null) {
-    if (!["fetch", "pull"].includes(action)) return;
-    if (!this.selectedProject || this.anyBusy || this.loadingStatus || (action === "pull" && this.mutationLocked)) return;
+    if (!["fetch", "pull", "commit", "push"].includes(action)) return;
+    if (!this.selectedProject || this.anyBusy || this.loadingStatus) return;
+    if (action !== "fetch" && this.mutationLocked) return;
+    let commitMessage = "";
+    if (action === "commit") {
+      commitMessage = String(this.commitDrafts?.[folder] || "").trim();
+      if (!commitMessage) {
+        notify(toastFrontendWarning, "Enter a commit message first.");
+        return;
+      }
+    }
     const lifecycle = this._lifecycle;
     const projectName = this.selectedProject;
     const requestId = ++this._statusRequest;
@@ -380,11 +435,17 @@ export const store = createStore("multiRootProjects", {
     try {
       const payload = { action, project_name: projectName };
       if (folder) payload.folder = folder;
+      if (action === "commit") payload.commit_message = commitMessage;
       const data = await this.request(payload);
       if (lifecycle !== this._lifecycle || projectName !== this.selectedProject) return;
       this.applyStatus(data);
       const results = Array.isArray(data.results) ? data.results : [];
       const failures = results.filter((result) => !result?.ok);
+      if (action === "commit" && !failures.length) {
+        const drafts = { ...this.commitDrafts };
+        delete drafts[folder];
+        this.commitDrafts = drafts;
+      }
       const message = this.operationMessage(action, folder, results);
       if (failures.length === results.length && results.length) notify(toastFrontendError, message);
       else if (failures.length) notify(toastFrontendWarning, message);

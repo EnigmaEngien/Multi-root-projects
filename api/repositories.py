@@ -54,6 +54,21 @@ class Repositories(ApiHandler):
                     project_name,
                     lambda: workspace.git_action(project_name, action, input.get("folder")),
                 )
+            elif action == "commit":
+                data = await workspace.locked(
+                    project_name,
+                    lambda: workspace.git_action(
+                        project_name,
+                        "commit",
+                        input.get("folder"),
+                        commit_message=str(input.get("commit_message") or ""),
+                    ),
+                )
+            elif action == "push":
+                data = await workspace.locked(
+                    project_name,
+                    lambda: workspace.git_action(project_name, "push", input.get("folder")),
+                )
             else:
                 raise workspace.WorkspaceError(f"Unknown repository action: {action}")
             return {"ok": True, "data": data}
