@@ -142,25 +142,49 @@ export const store = createStore("multiRootProjects", {
   },
 
   startProjectWatcher() {
-    if (this._projectWatcher) return;
+    if (this._stopProjectWatcher) return;
     const alpine = globalThis.Alpine;
     if (!alpine?.effect) return;
-    this._projectWatcher = alpine.effect(() => {
+    let followTimer = null;
+    const effect = alpine.effect(() => {
+      // Only the chats store is read here, so only it is tracked. Reading own
+      // store state would re-trigger on every manual switch and yank the
+      // panel back to the active project.
       const name = activeProjectName();
-      if (!name || name === this.selectedProject) return;
-      if (this.anyBusy || this.loadingStatus || this.loadingProjects) return;
-      if (!this.projects.some((project) => project.name === name)) return;
-      this.selectProject(name);
+      if (!name) return;
+      if (followTimer) clearTimeout(followTimer);
+      followTimer = setTimeout(() => {
+        followTimer = null;
+        this.followActiveProject(name);
+      }, 0);
     });
+    this._stopProjectWatcher = () => {
+      try {
+        effect?.stop?.();
+      } catch {
+        /* The watcher is best effort. */
+      }
+      if (followTimer) {
+        clearTimeout(followTimer);
+        followTimer = null;
+      }
+    };
+  },
+
+  followActiveProject(name) {
+    if (!name || name === this.selectedProject) return;
+    if (this.anyBusy || this.loadingStatus || this.loadingProjects) return;
+    if (!this.projects.some((project) => project.name === name)) return;
+    this.selectProject(name);
   },
 
   stopProjectWatcher() {
     try {
-      this._projectWatcher?.stop?.();
+      this._stopProjectWatcher?.();
     } catch {
       /* The watcher is best effort. */
     }
-    this._projectWatcher = null;
+    this._stopProjectWatcher = null;
   },
 
   async onOpen() {
