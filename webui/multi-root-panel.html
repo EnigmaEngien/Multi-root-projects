@@ -119,7 +119,7 @@
                     <x-icon name="warning"></x-icon>
                     <span x-text="`"${$store.multiRootProjects.cloneNameConflict}" already exists in this project. Cloning into an existing folder is blocked — register or remove it first.`"></span>
                   </p>
-                  <p class="mrp-help">One-time use, never stored. Later GitHub operations use the project's token or the GitHub Projects credential.</p>
+                  <p class="mrp-help">One-time use, never stored. Later GitHub operations use the project's token or <code>MULTI_ROOT_GITHUB_TOKEN</code> from A0 Secrets.</p>
                 </fieldset>
               </form>
             </section>
@@ -163,7 +163,7 @@
               <div class="mrp-section-heading mrp-repository-heading">
                 <div>
                   <h2 id="mrp-repositories-title">Managed repositories <span class="mrp-count" x-text="$store.multiRootProjects.repositories.length"></span></h2>
-                  <p>Fetch or pull per repository or all at once. Pull is fast-forward only; GitHub auth uses the project's token or the GitHub Projects credential.</p>
+                  <p>Fetch or pull per repository or all at once. Pull is fast-forward only; GitHub auth comes from the project's token or this plugin's own token in A0 Secrets.</p>
                 </div>
               </div>
               <div class="mrp-bulk-actions" x-show="$store.multiRootProjects.repositories.length">

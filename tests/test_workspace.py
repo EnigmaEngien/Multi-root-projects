@@ -257,12 +257,12 @@ class WorkspaceTestCase(WorkspaceFixtureMixin, unittest.TestCase):
         self.assertTrue(pushed["results"][0]["ok"])
         self.assertEqual(workspace.status(PROJECT)["repositories"][0]["ahead"], 0)
 
-    def test_github_plugin_credential_fallback(self) -> None:
-        with patch.dict(os.environ, {"GITHUB_PROJECTS_TOKEN": "plugin-token-123"}):
-            self.assertEqual(workspace._github_plugin_token(), "plugin-token-123")
-            command = workspace._git_auth_command("https://github.com/owner/repo.git", "plugin-token-123")
+    def test_plugin_config_token_fallback(self) -> None:
+        with patch.dict(os.environ, {"MULTI_ROOT_GITHUB_TOKEN": "own-token-123"}):
+            self.assertEqual(workspace._plugin_config_token(), "own-token-123")
+            command = workspace._git_auth_command("https://github.com/owner/repo.git", "own-token-123")
             self.assertTrue(any("Authorization: Basic" in part for part in command))
-            self.assertNotIn("plugin-token-123", " ".join(command))
+            self.assertNotIn("own-token-123", " ".join(command))
 
     def test_async_lock_and_api_handler(self) -> None:
         from usr.plugins.multi_root_projects.api.repositories import Repositories

@@ -445,22 +445,29 @@ def remove_repository(project_name: str, folder: Any) -> dict[str, Any]:
 
 
 def _project_token(project_name: str) -> str:
-    """GitHub credential chain: project/global secrets, then the GitHub Projects plugin token."""
+    """GitHub credential chain, fully independent of other plugins."""
     try:
-        values = secrets.get_project_secrets_manager(
-            project_name, merge_with_global=True
+        project_values = secrets.get_project_secrets_manager(
+            project_name, merge_with_global=False
         ).load_secrets()
-        token = str(values.get("GITHUB_TOKEN") or values.get("GH_TOKEN") or "")
+        token = str(project_values.get("GITHUB_TOKEN") or project_values.get("GH_TOKEN") or "")
     except Exception:
         token = ""
     if token:
         return token
-    return _github_plugin_token()
+    token = _plugin_config_token()
+    if token:
+        return token
+    try:
+        global_values = secrets.get_secrets_manager().load_secrets()
+        return str(global_values.get("GITHUB_TOKEN") or global_values.get("GH_TOKEN") or "")
+    except Exception:
+        return ""
 
 
-def _github_plugin_token() -> str:
-    """Read the token configured for the GitHub Projects plugin, mirroring its own lookup."""
-    name = "GITHUB_PROJECTS_TOKEN"
+def _plugin_config_token() -> str:
+    """This plugin's own GitHub token: server environment first, then A0 Secrets."""
+    name = "MULTI_ROOT_GITHUB_TOKEN"
     value = os.getenv(name, "")
     if value:
         return str(value)

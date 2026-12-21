@@ -42,10 +42,11 @@ These are **not submodules**. The project root should not itself be a Git workin
 
 A token entered in the clone form is used only for that request and is not persisted by the plugin. For later clone/fetch/pull/commit/push operations, the plugin resolves credentials in this order:
 
-1. `GITHUB_TOKEN` or `GH_TOKEN` from the selected project's encrypted A0 secrets (project values win over global values).
-2. The `GITHUB_PROJECTS_TOKEN` configured for the **GitHub Projects** plugin (environment or A0 secrets), using the same lookup that plugin performs.
+1. `GITHUB_TOKEN` or `GH_TOKEN` from the selected project's encrypted A0 secrets.
+2. This plugin's own `MULTI_ROOT_GITHUB_TOKEN` — server environment variable first, then A0 Secrets. See **Settings → Plugins → Multi-Root Projects** for setup steps.
+3. `GITHUB_TOKEN` or `GH_TOKEN` from the global A0 secrets.
 
-Tokens are only ever sent to `github.com` over HTTPS. They are not written into remote URLs, Git configuration, API responses or the agent prompt. Other HTTPS Git hosts use the configured normal Git credential helpers; the plugin does not inject a GitHub token there.
+Tokens are only ever sent to `github.com` over HTTPS. They are not written into remote URLs, Git configuration, API responses or the agent prompt, and never stored in this plugin's own configuration. Other HTTPS Git hosts use the configured normal Git credential helpers; the plugin does not inject a GitHub token there.
 
 Tokens are sent only as GitHub HTTPS Basic Auth headers. They are not written into remote URLs, Git configuration, API responses or the agent prompt. Other HTTPS Git hosts use the configured normal Git credential helpers; the plugin does not inject a GitHub token there.
 
