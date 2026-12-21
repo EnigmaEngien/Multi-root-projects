@@ -157,6 +157,11 @@
                 </div>
                 <div class="mrp-bulk-actions" x-show="$store.multiRootProjects.repositories.length">
                   <button type="button" class="button"
+                          @click="$store.multiRootProjects.setAllCollapsed(!$store.multiRootProjects.allCollapsed)">
+                    <x-icon :name="$store.multiRootProjects.allCollapsed ? 'unfold_more' : 'unfold_less'"></x-icon>
+                    <span x-text="$store.multiRootProjects.allCollapsed ? 'Expand all' : 'Collapse all'"></span>
+                  </button>
+                  <button type="button" class="button"
                           @click="$store.multiRootProjects.runGitAction('fetch')"
                           :disabled="$store.multiRootProjects.anyBusy || $store.multiRootProjects.loadingStatus"
                           :aria-busy="$store.multiRootProjects.allBusy.fetch">
@@ -186,8 +191,8 @@
 
               <div class="mrp-repository-list">
                 <template x-for="repository in $store.multiRootProjects.repositories" :key="repository.folder">
-                  <article class="mrp-repository-card" :class="$store.multiRootProjects.isRepoBusy(repository.folder) && 'is-busy'">
-                    <header class="mrp-repository-header">
+                  <article class="mrp-repository-card" :class="[$store.multiRootProjects.isRepoBusy(repository.folder) && 'is-busy', $store.multiRootProjects.isCollapsed(repository.folder) && 'is-collapsed']">
+                    <header class="mrp-repository-header" @click="$store.multiRootProjects.toggleCollapsed(repository.folder)">
                       <span class="mrp-repository-icon" aria-hidden="true"><x-icon name="folder"></x-icon></span>
                       <div class="mrp-repository-title">
                         <h3 x-text="repository.name || repository.folder"></h3>
@@ -197,7 +202,15 @@
                         <x-icon :name="repository.is_dirty ? 'edit_note' : 'check_circle'"></x-icon>
                         <span x-text="repository.is_dirty ? 'Dirty' : 'Clean'"></span>
                       </span>
+                      <button type="button" class="mrp-collapse-toggle"
+                              @click.stop="$store.multiRootProjects.toggleCollapsed(repository.folder)"
+                              :aria-expanded="(!$store.multiRootProjects.isCollapsed(repository.folder)).toString()"
+                              :aria-label="`Toggle details for ${repository.name || repository.folder}`">
+                        <x-icon :name="$store.multiRootProjects.isCollapsed(repository.folder) ? 'expand_more' : 'expand_less'"></x-icon>
+                      </button>
                     </header>
+
+                    <div class="mrp-repository-body" x-show="!$store.multiRootProjects.isCollapsed(repository.folder)">
 
                     <dl class="mrp-repository-details">
                       <div>
@@ -280,6 +293,7 @@
                         </button>
                       </div>
                     </footer>
+                    </div>
                   </article>
                 </template>
               </div>

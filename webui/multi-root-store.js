@@ -8,6 +8,7 @@ import {
 } from "/components/notifications/notification-store.js";
 
 const API_PATH = "/plugins/multi_root_projects/repositories";
+const COLLAPSE_STORAGE_KEY = "a0.multiRootProjects.collapsedRepos";
 const TITLE = "Multi-Root Projects";
 
 function errorMessage(error, fallback, secret = "") {
@@ -47,6 +48,7 @@ export const store = createStore("multiRootProjects", {
   allBusy: { fetch: false, pull: false },
   repoBusy: {},
   discoveredBusy: {},
+  collapsedRepos: {},
   _lifecycle: 0,
   _statusRequest: 0,
 
@@ -79,6 +81,49 @@ export const store = createStore("multiRootProjects", {
       || Object.keys(this.discoveredBusy).length > 0;
   },
 
+  get allCollapsed() {
+    const repositories = this.repositories;
+    return repositories.length > 0 && repositories.every((repository) => Boolean(this.collapsedRepos[folderOf(repository)]));
+  },
+
+  loadCollapsedState() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(COLLAPSE_STORAGE_KEY) || "{}");
+      this.collapsedRepos = parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
+    } catch {
+      this.collapsedRepos = {};
+    }
+  },
+
+  saveCollapsedState() {
+    try {
+      localStorage.setItem(COLLAPSE_STORAGE_KEY, JSON.stringify(this.collapsedRepos));
+    } catch {
+      /* Persistence is best effort. */
+    }
+  },
+
+  isCollapsed(folder) {
+    return Boolean(this.collapsedRepos[folder]);
+  },
+
+  toggleCollapsed(folder) {
+    const next = { ...this.collapsedRepos };
+    if (next[folder]) delete next[folder];
+    else next[folder] = true;
+    this.collapsedRepos = next;
+    this.saveCollapsedState();
+  },
+
+  setAllCollapsed(collapsed) {
+    const next = {};
+    if (collapsed) {
+      for (const repository of this.repositories) next[folderOf(repository)] = true;
+    }
+    this.collapsedRepos = next;
+    this.saveCollapsedState();
+  },
+
   async onOpen() {
     const lifecycle = ++this._lifecycle;
     ++this._statusRequest;
@@ -93,6 +138,7 @@ export const store = createStore("multiRootProjects", {
     this.allBusy = { fetch: false, pull: false };
     this.repoBusy = {};
     this.discoveredBusy = {};
+    this.loadCollapsedState();
     await this.loadProjects(lifecycle);
   },
 
@@ -103,6 +149,7 @@ export const store = createStore("multiRootProjects", {
     this.allBusy = { fetch: false, pull: false };
     this.repoBusy = {};
     this.discoveredBusy = {};
+    this.collapsedRepos = {};
     const token = document.getElementById("mrp-clone-token");
     if (token) token.value = "";
   },

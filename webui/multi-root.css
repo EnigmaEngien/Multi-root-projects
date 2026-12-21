@@ -446,6 +446,33 @@
   min-width: 0;
   padding: 0.85rem 1rem;
   border-bottom: 1px solid var(--color-border);
+  cursor: pointer;
+}
+
+.mrp-collapse-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 2rem;
+  height: 2rem;
+  border: 1px solid var(--color-border);
+  border-radius: 0.45rem;
+  background: transparent;
+  color: var(--mrp-muted);
+}
+
+.mrp-collapse-toggle:hover {
+  background: var(--mrp-subtle);
+  color: var(--color-text);
+}
+
+.mrp-repository-body {
+  min-width: 0;
+}
+
+.mrp-repository-card.is-collapsed .mrp-repository-header {
+  border-bottom-color: transparent;
 }
 
 .mrp-repository-icon {
