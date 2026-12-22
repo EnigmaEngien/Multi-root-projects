@@ -43,6 +43,26 @@
       </li>
     </ol>
 
+    <div class="section-title">Commit identity</div>
+    <div class="section-description">
+      <x-icon name="badge"></x-icon>
+      <span>
+        Repositories without their own Git identity get one automatically before committing:
+        first these values, otherwise the account behind your GitHub token (like GitHub's own noreply address).
+        They are written repo-locally and never global.
+      </span>
+    </div>
+    <div class="mrp-fields">
+      <label class="mrp-field">
+        <span>Git user name</span>
+        <input type="text" x-model="config.git_user_name" placeholder="EnigmaEngien" autocomplete="off">
+      </label>
+      <label class="mrp-field">
+        <span>Git user email</span>
+        <input type="text" x-model="config.git_user_email" placeholder="you@example.com" autocomplete="off">
+      </label>
+    </div>
+
     <div class="section-title">Resolution order</div>
     <ol class="mrp-order">
       <li>One-time token from the clone form (that clone only, never stored)</li>
@@ -76,6 +96,10 @@
   .mrp-config .mrp-copy:hover { opacity: 1; background: var(--color-background-hover); }
   .mrp-config .mrp-order { display: grid; gap: .35rem; margin: .5rem 0; padding-left: 1.2rem; font-size: .82rem; line-height: 1.5; opacity: .85; }
   .mrp-config code { font: .78rem/1.5 var(--font-family-code); }
+  .mrp-config .mrp-fields { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: .75rem; margin: .5rem 0 1rem; }
+  .mrp-config .mrp-field { display: flex; flex-direction: column; gap: .3rem; min-width: 0; }
+  .mrp-config .mrp-field span { font-size: .74rem; font-weight: 600; opacity: .85; }
+  .mrp-config .mrp-field input { min-height: 2.2rem; padding: .4rem .6rem; border: 1px solid var(--color-border); border-radius: 6px; background: var(--color-input); color: var(--color-text); font: inherit; font-size: .8rem; }
   .mrp-config .mrp-note { margin-top: .75rem; padding-top: .75rem; border-top: 1px solid var(--color-border); font-size: .76rem; line-height: 1.5; opacity: .7; }
   .mrp-config .button { display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem; padding: .35rem .9rem; border-radius: 6px; font-size: .8rem; white-space: nowrap; }
   .mrp-config .btn { display: inline-flex; align-items: center; gap: .4rem; min-height: 2rem; padding: .35rem .9rem; border-radius: 6px; font-size: .8rem; white-space: nowrap; text-decoration: none; }

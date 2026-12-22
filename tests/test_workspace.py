@@ -264,6 +264,39 @@ class WorkspaceTestCase(WorkspaceFixtureMixin, unittest.TestCase):
             self.assertTrue(any("Authorization: Basic" in part for part in command))
             self.assertNotIn("own-token-123", " ".join(command))
 
+    def test_commit_without_identity_gets_repo_local_one(self) -> None:
+        remote = self.make_remote("frontend")
+        workspace.clone_repository(PROJECT, "frontend", str(remote))
+        root = workspace.repository_path(PROJECT, "frontend")
+        derived = ("199-test@users.noreply.github.com", "EnigmaEngien")
+        with patch.object(workspace, "_identity_from_github_token", return_value=derived):
+            with patch.object(workspace, "_project_token", return_value="token-123"):
+                (root / "file.txt").write_text("changed", encoding="utf-8")
+                result = workspace.git_action(
+                    PROJECT, "commit", "frontend", commit_message="Add file"
+                )
+        self.assertTrue(result["results"][0]["ok"])
+        repo = Repo(root)
+        with repo.config_reader() as config:
+            self.assertEqual(config.get_value("user", "name"), "EnigmaEngien")
+            self.assertEqual(config.get_value("user", "email"), "199-test@users.noreply.github.com")
+
+    def test_commit_without_any_identity_reports_clearly(self) -> None:
+        remote = self.make_remote("frontend")
+        workspace.clone_repository(PROJECT, "frontend", str(remote))
+        root = workspace.repository_path(PROJECT, "frontend")
+        with patch.object(workspace, "_identity_from_github_token", return_value=None):
+            with patch.object(workspace, "_project_token", return_value=""):
+                with patch.object(
+                    workspace.plugins,
+                    "get_plugin_config",
+                    return_value={"repositories": [{"name": "frontend", "folder": "frontend", "remote_url": ""}], "git_user_name": "", "git_user_email": ""},
+                ):
+                    (root / "file.txt").write_text("changed", encoding="utf-8")
+                    result = workspace.git_action(PROJECT, "commit", "frontend", commit_message="Add file")
+        self.assertFalse(result["results"][0]["ok"])
+        self.assertIn("no Git identity", result["results"][0]["message"])
+
     def test_async_lock_and_api_handler(self) -> None:
         from usr.plugins.multi_root_projects.api.repositories import Repositories
 

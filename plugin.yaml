@@ -1,7 +1,7 @@
 name: multi_root_projects
 title: Multi-Root Projects
 description: Manage multiple independent Git repository roots inside one Agent Zero project workspace.
-version: 0.2.2
+version: 0.2.3
 settings_sections: [external]
 per_project_config: true
 per_agent_config: false

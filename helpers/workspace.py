@@ -660,6 +660,72 @@ def _assert_no_ignored_collisions(repo: Repo) -> None:
         )
 
 
+def _has_commit_identity(repo: Repo) -> bool:
+    """True when Git can attribute a commit in this repository."""
+    try:
+        with repo.config_reader() as config:
+            return bool(config.get_value("user", "name", "") and config.get_value("user", "email", ""))
+    except Exception:
+        return False
+
+
+def _identity_from_github_token(token: str) -> tuple[str, str] | None:
+    """Derive a commit identity from the GitHub token's account, like GitHub's own noreply address."""
+    if not token:
+        return None
+    try:
+        import requests
+
+        response = requests.get(
+            "https://api.github.com/user",
+            headers={
+                "Authorization": f"Bearer {token}",
+                "Accept": "application/vnd.github+json",
+                "User-Agent": "multi-root-projects",
+            },
+            timeout=10,
+        )
+        if response.status_code != 200:
+            return None
+        account = response.json()
+        user_id = account.get("id")
+        login = str(account.get("login") or "").strip()
+        if not user_id or not login:
+            return None
+        return f"{user_id}+{login}@users.noreply.github.com", login
+    except Exception:
+        return None
+
+
+def _ensure_commit_identity(project_name: str, repo: Repo, folder: str) -> None:
+    """Write a repo-local identity when none exists, so commits never fail obscurely."""
+    if _has_commit_identity(repo):
+        return
+    try:
+        config = plugins.get_plugin_config(
+            PLUGIN_NAME, project_name=project_name, agent_profile="", caller="agent"
+        ) or {}
+        name = str(config.get("git_user_name") or "").strip()
+        email = str(config.get("git_user_email") or "").strip()
+    except Exception:
+        name = email = ""
+    if not name or not email:
+        derived = _identity_from_github_token(_project_token(project_name))
+        if derived:
+            email, name = derived
+    if not name or not email:
+        raise WorkspaceError(
+            "This repository has no Git identity. Set git_user_name and git_user_email "
+            "in this plugin's settings, or run 'git config user.name / user.email' in the repository."
+        )
+    try:
+        with repo.config_writer() as writer:
+            writer.set_value("user", "name", name)
+            writer.set_value("user", "email", email)
+    except Exception as exc:
+        raise WorkspaceError(f"Could not write the Git identity for {folder}: {exc}") from exc
+
+
 def git_action(
     project_name: str, action: str, folder: Any = None, commit_message: str = ""
 ) -> dict[str, Any]:
@@ -702,6 +768,7 @@ def git_action(
                         }
                     )
                     continue
+                _ensure_commit_identity(project_name, repo, target)
                 repo.git.add("-A")
                 repo.git.commit("-m", commit_text)
                 results.append(
